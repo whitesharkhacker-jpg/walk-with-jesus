@@ -234,7 +234,7 @@ textarea:focus, input:focus, select:focus { border-color: color-mix(in srgb, var
 .month:first-child { margin-top: 4px; }
 
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
-.empty svg { width: 44px; height: 44px; margin: 0 auto 14px; fill: none; stroke: var(--subtle); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.empty > svg { width: 44px; height: 44px; margin: 0 auto 14px; fill: none; stroke: var(--subtle); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .empty h3 { color: var(--text); margin: 0 0 6px; font-size: 18px; }
 .empty p { margin: 0; font-size: 15px; }
 
