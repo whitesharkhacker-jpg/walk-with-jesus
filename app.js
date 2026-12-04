@@ -7,7 +7,7 @@
 
   var KEY = 'dailywalk.v1';
   var HOUR = 3600000, DAY = 86400000;
-  var VERSION = '1.2';
+  var VERSION = '1.3';
 
   /* ---------- Icons ---------- */
   var I = {
@@ -104,21 +104,33 @@
   }
 
   /* ---------- Streak maths ----------
-     The ring fills up over each 24 hours: one day at a time.
+     The ring shows progress you can see build up:
+     - with a reward set: from the previous reward (or day 0) to the next reward
+     - without rewards: through the current week, then it starts the next week.
      There are no built-in milestones; only rewards you choose yourself. */
   function streakInfo() {
     var s = state.streak;
     var ms = s.start ? Math.max(0, Date.now() - s.start) : 0;
-    var days = Math.floor(ms / DAY);
-    var into = ms % DAY;
+    var exact = ms / DAY;              // e.g. 40.6 days
+    var days = Math.floor(exact);
     if (days > s.longest) { s.longest = days; saveNow(); }
+    var next = nextReward(days);
+    var frac, sub;
+    if (next) {
+      var prev = state.rewards.reduce(function (m, r) { return r.days <= days && r.days > m ? r.days : m; }, 0);
+      frac = (exact - prev) / (next.days - prev);
+      sub = Math.floor(Math.min(frac, 1) * 100) + '% of the way to your reward';
+    } else {
+      frac = (exact % 7) / 7;
+      sub = 'Week ' + (Math.floor(days / 7) + 1) + ' · day ' + (days % 7 + 1) + ' of 7';
+    }
     return {
       days: days,
-      hoursLeft: Math.max(1, Math.ceil((DAY - into) / HOUR)),
-      frac: into / DAY,
+      frac: Math.max(0, Math.min(1, frac)),
+      sub: sub,
       longest: s.longest,
       total: s.banked + days,
-      next: nextReward(days)
+      next: next
     };
   }
   function nextReward(days) {
@@ -317,7 +329,7 @@
       '<button class="btn btn-quiet" data-action="slip">' + I.restart + 'I slipped</button>' +
       '</section>';
   }
-  function ringSub(s) { return 'Day ' + (s.days + 1) + ' in ' + plural(s.hoursLeft, 'hour'); }
+  function ringSub(s) { return s.sub; }
 
   function dailyVerse() {
     var list = window.VERSES.daily;
