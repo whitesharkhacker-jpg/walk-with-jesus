@@ -7,7 +7,7 @@
 
   var KEY = 'dailywalk.v1';
   var HOUR = 3600000, DAY = 86400000;
-  var VERSION = '1.1';
+  var VERSION = '1.2';
 
   /* ---------- Icons ---------- */
   var I = {
@@ -300,13 +300,14 @@
       '<div class="card-label"><span class="dot"></span>Streak</div>' +
       '<div class="ring-wrap">' +
       '<svg viewBox="0 0 200 200" aria-hidden="true"><circle class="ring-track" cx="100" cy="100" r="' + R + '" fill="none" stroke-width="12"/>' +
-      '<circle id="ring-fill" class="ring-fill" cx="100" cy="100" r="' + R + '" fill="none" stroke-width="12" stroke-dasharray="' + C.toFixed(1) + '" style="stroke-dashoffset:' + C.toFixed(1) + '" data-c="' + C.toFixed(1) + '" data-offset="' + offset.toFixed(1) + '"/></svg>' +
+      '<circle id="ring-fill" class="ring-fill" cx="100" cy="100" r="' + R + '" fill="none" stroke-width="12" stroke-dasharray="' + C.toFixed(1) + '" style="stroke-dashoffset:' + C.toFixed(1) + ';opacity:' + (s.frac < 0.01 ? 0 : 1) + '" data-c="' + C.toFixed(1) + '" data-offset="' + offset.toFixed(1) + '"/></svg>' +
       '<div class="ring-center"><div class="ring-num" id="ring-num">' + s.days + '</div>' +
       '<div class="ring-unit" id="ring-unit">' + (s.days === 1 ? 'day' : 'days') + ' clean</div>' +
       '<div class="ring-sub" id="ring-sub">' + ringSub(s) + '</div></div>' +
       '</div>' +
       (s.next
-        ? '<div class="next-milestone">' + I.gift + 'Next reward: <b>' + esc(s.next.title) + '</b> · ' + plural(s.next.days - s.days, 'day') + ' to go</div>'
+        ? '<div class="next-milestone"><span class="nm-main">' + I.gift + '<span>Next reward: <b>' + esc(s.next.title) + '</b></span></span>' +
+          '<span class="nm-sub">' + plural(s.next.days - s.days, 'day') + ' to go</span></div>'
         : '<div class="next-milestone">One day at a time.</div>') +
       '<div class="stats">' +
       '<div class="stat"><div class="stat-num">' + s.longest + '</div><div class="stat-label">Longest</div></div>' +
@@ -1020,6 +1021,7 @@
       $('#ring-unit').textContent = (s.days === 1 ? 'day' : 'days') + ' clean';
       var fill = $('#ring-fill');
       fill.style.strokeDashoffset = (fill.dataset.c * (1 - s.frac)).toFixed(1);
+      fill.style.opacity = s.frac < 0.01 ? 0 : 1;
       if (tab === 'today') maybeCelebrate();
     }
   }

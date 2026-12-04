@@ -1,6 +1,6 @@
 /* Offline support: keeps a copy of the app on the phone so it opens without internet.
    When you change any file, bump CACHE (e.g. to 'daily-walk-v2') so phones pick up the update. */
-var CACHE = 'daily-walk-v3';
+var CACHE = 'daily-walk-v4';
 var FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'plans.js', 'verses.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
