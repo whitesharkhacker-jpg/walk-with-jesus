@@ -7,7 +7,7 @@
 
   var KEY = 'dailywalk.v1';
   var HOUR = 3600000, DAY = 86400000;
-  var VERSION = '1.3';
+  var VERSION = '1.4';
 
   /* ---------- Icons ---------- */
   var I = {
@@ -49,7 +49,11 @@
       entries: {},
       verses: [],   // saved verses: { id, ref, text, note, created }
       rewards: [],  // optional rewards: { id, days, title, earnedAt }
-      settings: { theme: 'system' }
+      customPlans: [], // your own reading plans: { id, name, blurb, days, endDate, created }
+      habits: [],   // { id, name, created }
+      habitLog: {}, // { 'YYYY-MM-DD': { habitId: true } }
+      flags: {},
+      settings: { theme: 'system', journalInApp: false }
     };
   }
 
@@ -64,6 +68,10 @@
         s.entries = s.entries || {};
         s.verses = s.verses || [];
         s.rewards = s.rewards || [];
+        s.customPlans = s.customPlans || [];
+        s.habits = s.habits || [];
+        s.habitLog = s.habitLog || {};
+        s.flags = s.flags || {};
         return s;
       }
     } catch (e) { /* fall through */ }
@@ -145,8 +153,55 @@
     if (!state.plan.progress[id]) state.plan.progress[id] = { done: 0, last: null };
     return state.plan.progress[id];
   }
+  function getPlan(id) {
+    return window.PLANS[id] || state.customPlans.find(function (x) { return x.id === id; }) || null;
+  }
+  function currentPlan() {
+    var p = getPlan(state.plan.id);
+    if (!p) { state.plan.id = 'nt'; p = window.PLANS.nt; }
+    return p;
+  }
+  function daysUntil(key) { return Math.round((parseKey(key) - parseKey(dateKey())) / DAY) + 1; }
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return dateKey(d); }
+  function shortDate(key) { return fmt(key, { month: 'short', day: 'numeric' }); }
+
+  // Build a plan from a range of books, either N chapters a day or finishing by a date.
+  function buildPlan(o) {
+    var chs = window.BIBLE.between(o.from, o.to);
+    var days = o.mode === 'date' ? window.BIBLE.spread(chs, daysUntil(o.end)) : window.BIBLE.perDay(chs, o.per);
+    var n = days.length;
+    var finish = addDays(n - 1);
+    var perTxt = chs.length === n ? '1 chapter a day' : (Math.floor(chs.length / n) === Math.ceil(chs.length / n)
+      ? Math.round(chs.length / n) + ' chapters a day'
+      : Math.floor(chs.length / n) + '\u2013' + Math.ceil(chs.length / n) + ' chapters a day');
+    return {
+      days: days, chapters: chs.length, finish: finish,
+      blurb: chs.length + ' chapters \u00b7 ' + perTxt + ' \u00b7 finishes ' + fmt(finish, { weekday: 'short', month: 'short', day: 'numeric' })
+    };
+  }
+  function christmasEve() {
+    var y = new Date().getFullYear();
+    if (dateKey() > y + '-12-24') y++;
+    return y + '-12-24';
+  }
+  var PRESETS = {
+    luke: function () { return { name: 'Luke before Christmas', from: 41, to: 41, mode: 'date', end: christmasEve(), per: 1 }; },
+    gospels: function () { return { name: 'The Gospels in 30 days', from: 39, to: 42, mode: 'date', end: addDays(29), per: 3 }; },
+    proverbs: function () { return { name: 'Proverbs in a month', from: 19, to: 19, mode: 'perday', end: addDays(30), per: 1 }; },
+    acts: function () { return { name: 'Acts in 2 weeks', from: 43, to: 43, mode: 'date', end: addDays(13), per: 2 }; }
+  };
+  function createPlan(o) {
+    var b = buildPlan(o);
+    var plan = { id: 'c' + uid(), name: o.name, blurb: b.blurb, days: b.days, endDate: b.finish, created: Date.now() };
+    state.customPlans.push(plan);
+    state.plan.id = plan.id;
+    state.plan.progress[plan.id] = { done: 0, last: null };
+    saveNow();
+    return plan;
+  }
+
   function todaysReading() {
-    var plan = window.PLANS[state.plan.id];
+    var plan = currentPlan();
     var p = planProg();
     var today = dateKey();
     if (p.last && p.last.date === today) {
@@ -360,17 +415,107 @@
     return '<section class="card">' +
       '<div class="card-label"><span class="dot"></span>Today’s reading<span class="right">Day ' + (r.index + 1) + ' of ' + total + '</span></div>' +
       '<div class="reading-title">' + esc(r.day.label) + '</div>' +
-      '<div class="reading-meta">' + esc(r.plan.name) + ' · ' + done + ' of ' + total + ' read</div>' +
+      '<div class="reading-meta">' + esc(r.plan.name) + ' · ' + done + ' of ' + total + ' read' + (r.plan.endDate ? ' · finish by ' + shortDate(r.plan.endDate) : '') + '</div>' +
       '<div class="progress"><i style="width:' + Math.max(done ? 1.5 : 0, pct) + '%"></i></div>' +
       '<div class="reading-actions">' +
       (r.done
         ? '<span class="done-badge">' + I.check + 'Read today</span><button class="btn btn-quiet" data-action="undo-read">Undo</button>'
         : '<button class="btn btn-primary" data-action="mark-read">' + I.check + 'Mark as read</button>') +
-      '<a class="link" href="' + r.day.url + '" target="_blank" rel="noopener" style="margin-left:auto">Open in Bible app</a>' +
+      '<a class="link" href="' + window.BIBLE.url(r.day) + '" target="_blank" rel="noopener" style="margin-left:auto">Open in Bible app</a>' +
       '</div></section>';
   }
 
+  // Paper mode: no writing boxes, just a checkbox
+  function paperCard() {
+    var r = todaysReading();
+    var e = getEntry(dateKey());
+    var on = !!(e && e.paper);
+    var what = r.done || (!r.finished && r.day) ? esc(r.day.label) : 'today\u2019s reading';
+    return '<section class="card">' +
+      '<div class="card-label"><span class="dot"></span>Journal</div>' +
+      '<p class="collapse-sum" style="margin:0 0 12px">In your notebook, write what stood out to you in ' + what + ', any questions, and a short prayer.</p>' +
+      '<button class="plan-option check-row' + (on ? ' on' : '') + '" data-action="toggle-paper">' +
+      '<span class="radio"></span><span class="row-main"><span class="row-title">Journaled on paper today</span></span></button>' +
+      '</section>';
+  }
+
+  /* ---------- Habits ---------- */
+  var HABIT_IDEAS = [
+    ['Faith', ['Morning prayer', 'Evening prayer', 'Pray for someone by name', 'Memorize a verse', 'Worship music']],
+    ['Purity & focus', ['Phone out of my room at night', 'No phone first 30 min after waking', 'No scrolling in bed', 'Social media under 30 min']],
+    ['Words & heart', ['No swearing', 'Encouraged someone', 'Honored my parents', 'Thanked God for 3 things']],
+    ['Body & discipline', ['Exercise 20 min', 'In bed by 10:30', 'Read 10 pages of a book', 'Homework before screens']]
+  ];
+  function habitDone(id, key) { return !!(state.habitLog[key] && state.habitLog[key][id]); }
+  function habitStreak(id) {
+    var d = new Date(), n = 0;
+    if (!habitDone(id, dateKey(d))) d.setDate(d.getDate() - 1);
+    while (habitDone(id, dateKey(d))) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function weekDots(id) {
+    var out = '';
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      out += '<i class="' + (habitDone(id, dateKey(d)) ? 'on' : '') + (i === 0 ? ' today' : '') + '"></i>';
+    }
+    return '<span class="week" aria-hidden="true">' + out + '</span>';
+  }
+  function habitsCard() {
+    var today = dateKey();
+    if (!state.habits.length) {
+      return '<section class="card" id="habits"><div class="card-label"><span class="dot"></span>Habits</div>' +
+        '<p class="collapse-sum" style="margin:0 0 14px">Small daily habits that keep you close to God. Pick a few to start.</p>' +
+        '<button class="btn btn-ghost" data-action="open-habits">' + I.plus + 'Choose habits</button></section>';
+    }
+    var doneCount = state.habits.filter(function (h) { return habitDone(h.id, today); }).length;
+    return '<section class="card" id="habits">' +
+      '<div class="card-label"><span class="dot"></span>Habits<span class="right">' + doneCount + ' of ' + state.habits.length + ' today</span></div>' +
+      state.habits.map(function (h) {
+        var st = habitStreak(h.id), done = habitDone(h.id, today);
+        return '<button class="habit' + (done ? ' done' : '') + '" data-action="toggle-habit" data-id="' + h.id + '" aria-pressed="' + done + '">' +
+          '<span class="check">' + I.check + '</span>' +
+          '<span class="habit-main"><span class="habit-name">' + esc(h.name) + '</span>' +
+          '<span class="habit-streak">' + (st ? plural(st, 'day') + ' in a row' : 'Not started yet') + '</span></span>' +
+          weekDots(h.id) + '</button>';
+      }).join('') +
+      '<div class="habit-foot"><button class="link" data-action="open-habits">Edit habits</button></div>' +
+      '</section>';
+  }
+  function habitsSheetBody() {
+    var have = {};
+    state.habits.forEach(function (h) { have[h.name.toLowerCase()] = true; });
+    return '<h2>Your habits</h2>' +
+      '<p>Tap an idea to add it, or write your own. Keep it to a few you can actually do every day.</p>' +
+      (state.habits.length ? '<section class="card">' + state.habits.map(function (h) {
+        return '<div class="row"><div class="row-main"><div class="row-title">' + esc(h.name) + '</div></div>' +
+          '<button class="icon-btn" data-action="del-habit" data-id="' + h.id + '" aria-label="Remove ' + esc(h.name) + '">' + I.x + '</button></div>';
+      }).join('') + '</section>' : '') +
+      '<div class="q-add" style="margin-bottom:6px"><input type="text" id="habit-new" placeholder="Add your own habit" autocomplete="off" enterkeyhint="done">' +
+      '<button class="btn btn-ghost" data-action="add-habit" aria-label="Add habit">' + I.plus + '</button></div>' +
+      HABIT_IDEAS.map(function (g) {
+        return '<div class="step-head">' + g[0] + '</div><div class="idea-row">' + g[1].map(function (name) {
+          var on = have[name.toLowerCase()];
+          return '<button class="idea' + (on ? ' on' : '') + '" data-action="idea-habit" data-name="' + esc(name) + '"' + (on ? ' disabled' : '') + '>' +
+            (on ? I.check : I.plus) + esc(name) + '</button>';
+        }).join('') + '</div>';
+      }).join('') +
+      '<div class="sheet-actions"><button class="btn btn-primary" data-action="close-sheet">Done</button></div>';
+  }
+  function openHabits() { openSheet('<div id="habits-sheet">' + habitsSheetBody() + '</div>', render); }
+  function refreshHabitsSheet() { var el = $('#habits-sheet'); if (el) el.innerHTML = habitsSheetBody(); }
+  function addHabit(name) {
+    name = (name || '').trim();
+    if (!name) return;
+    if (state.habits.some(function (h) { return h.name.toLowerCase() === name.toLowerCase(); })) { toast('Already in your habits'); return; }
+    if (state.habits.length >= 10) { toast('10 habits is plenty. Remove one first.'); return; }
+    state.habits.push({ id: uid(), name: name, created: Date.now() });
+    saveNow();
+    refreshHabitsSheet();
+  }
+
   function reflectionCard() {
+    if (!state.settings.journalInApp) return paperCard();
     var r = todaysReading();
     var today = dateKey();
     if (!r.done) {
@@ -390,6 +535,7 @@
   }
 
   function reviewCard() {
+    if (!state.settings.journalInApp) return '';
     var today = dateKey();
     var e = getEntry(today);
     var filled = e && (e.thankful || e.struggle || e.prayer);
@@ -411,7 +557,7 @@
   function todayView() {
     return '<header class="header"><div><div class="eyebrow">' + fmt(dateKey(), { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
       '<h1 class="title">' + greeting() + '</h1></div></header>' +
-      streakCard() + verseCard() + readingCard() + reflectionCard() + reviewCard();
+      streakCard() + verseCard() + readingCard() + reflectionCard() + habitsCard() + reviewCard();
   }
 
   /* ---------- Journal ---------- */
@@ -427,7 +573,7 @@
 
   function entriesList() {
     var keys = Object.keys(state.entries).filter(function (k) {
-      var e = state.entries[k]; return hasWriting(e) || e.passage;
+      var e = state.entries[k]; return hasWriting(e) || e.passage || e.paper;
     }).sort().reverse();
     if (!keys.length) {
       return '<div class="empty">' + I.book + '<h3>Nothing here yet</h3><p>Your reflections and daily reviews will show up here, day by day.</p></div>';
@@ -439,12 +585,13 @@
       if (m !== month) { out += '<div class="month">' + m + '</div>'; month = m; }
       var slips = e.slips || [];
       var snippet = e.thoughts || e.thankful || e.prayer || e.struggle || (e.questions[0] && e.questions[0].text) ||
-        (slips.length ? 'Restart reflection' : 'Read, no notes written.');
+        (slips.length ? 'Restart reflection' : e.paper ? 'Journaled on paper.' : 'Read, no notes written.');
       var tags = [];
       if (e.thoughts) tags.push('Thoughts');
       if (e.questions.length) tags.push(plural(e.questions.length, 'question'));
       if (e.thankful || e.struggle || e.prayer) tags.push('Review');
       if (slips.length) tags.push('Restart');
+      if (e.paper) tags.push('Paper journal');
       out += '<button class="card entry" data-action="open-entry" data-date="' + k + '">' +
         '<div class="entry-top"><span class="entry-date">' + fmt(k, { weekday: 'short', month: 'short', day: 'numeric' }) + '</span>' +
         (e.passage ? '<span class="entry-passage">' + esc(e.passage) + '</span>' : '') + '</div>' +
@@ -592,13 +739,16 @@
   /* ---------- Settings ---------- */
   function settingsView() {
     var th = state.settings.theme;
-    var plans = ['nt', 'pp', 'year'].map(function (id) {
-      var p = window.PLANS[id];
-      var prog = planProg(id);
-      var status = prog.done ? 'Day ' + Math.min(prog.done + 1, p.days.length) + ' of ' + p.days.length : p.blurb;
-      return '<button class="plan-option' + (state.plan.id === id ? ' on' : '') + '" data-action="set-plan" data-plan="' + id + '">' +
-        '<span class="radio"></span><span class="row-main"><span class="row-title">' + p.name + '</span><br><span class="row-sub">' + status + '</span></span></button>';
-    }).join('');
+    function planBtn(p) {
+      var prog = planProg(p.id);
+      var status = prog.done >= p.days.length ? 'Finished' : prog.done ? 'Day ' + (prog.done + 1) + ' of ' + p.days.length : p.blurb;
+      return '<button class="plan-option' + (state.plan.id === p.id ? ' on' : '') + '" data-action="set-plan" data-plan="' + p.id + '">' +
+        '<span class="radio"></span><span class="row-main"><span class="row-title">' + esc(p.name) + '</span><br><span class="row-sub">' + esc(status) + '</span></span></button>';
+    }
+    var plans = state.customPlans.map(function (p) {
+      return '<div class="plan-row">' + planBtn(p) +
+        '<button class="icon-btn" data-action="del-plan" data-id="' + p.id + '" aria-label="Delete ' + esc(p.name) + '">' + I.x + '</button></div>';
+    }).join('') + ['nt', 'pp', 'year'].map(function (id) { return planBtn(window.PLANS[id]); }).join('');
     var start = state.streak.start ? new Date(state.streak.start) : new Date();
     var startVal = dateKey(start) + 'T' + pad(start.getHours()) + ':' + pad(start.getMinutes());
     var standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
@@ -612,7 +762,17 @@
 
       '<div class="group-title">Reading plan</div>' +
       '<section class="card">' + plans +
-      '<p class="row-sub" style="margin:12px 2px 0">Switching plans keeps your place in each one.</p></section>' +
+      '<button class="btn btn-ghost btn-block" data-action="new-plan" style="margin-top:12px">' + I.plus + 'Create your own plan</button>' +
+      '<p class="row-sub" style="margin:12px 2px 0">Switching plans keeps your place in each one. \u201cOpen in Bible app\u201d opens the ' + window.BIBLE.version + '.</p></section>' +
+
+      '<div class="group-title">Journal</div>' +
+      '<div class="seg">' +
+      '<button class="' + (!state.settings.journalInApp ? 'on' : '') + '" data-action="journal-mode" data-value="paper">On paper</button>' +
+      '<button class="' + (state.settings.journalInApp ? 'on' : '') + '" data-action="journal-mode" data-value="app">In the app</button>' +
+      '</div>' +
+      '<p class="row-sub" style="margin:-6px 4px 0">' + (state.settings.journalInApp
+        ? 'Thoughts, questions and the daily review are on the Today screen.'
+        : 'The Today screen shows a \u201cJournaled on paper\u201d checkbox instead of writing boxes. Your old entries are still in the Journal tab.') + '</p>' +
 
       '<div class="group-title">Streak</div>' +
       '<section class="card">' +
@@ -647,6 +807,58 @@
         '<div class="row-sub" style="margin-top:4px">In Safari, tap the Share button, then <b>Add to Home Screen</b>. Daily Walk will open full screen like a normal app and work offline.</div></section>') +
 
       '<p class="footnote">Daily Walk ' + VERSION + ' · Your data stays on this device and is never uploaded.<br>Scripture quotations from the King James Version.</p>';
+  }
+
+  /* ---------- Plan builder ---------- */
+  var pb = null;
+  function bookOptions(sel) {
+    return window.BIBLE.books.map(function (b, i) {
+      return (i === 0 ? '<optgroup label="Old Testament">' : i === 39 ? '</optgroup><optgroup label="New Testament">' : '') +
+        '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + b.name + '</option>';
+    }).join('') + '</optgroup>';
+  }
+  function planSummary() {
+    if (pb.mode === 'date' && (!pb.end || pb.end < dateKey())) return 'Pick a finish date from today onward.';
+    var b = buildPlan(pb);
+    return b.days.length + ' days \u00b7 ' + b.blurb;
+  }
+  function openPlanBuilder(preset) {
+    pb = preset ? PRESETS[preset]() : { name: '', from: 42, to: 42, mode: 'perday', per: 1, end: addDays(29) };
+    pb.named = !!preset;
+    openSheet(
+      '<h2>Create a reading plan</h2>' +
+      '<p>Choose a book (or a run of books) and how fast to read.</p>' +
+      '<div class="step-head">Quick start</div><div class="idea-row" style="margin-bottom:6px">' +
+      Object.keys(PRESETS).map(function (k) { return '<button class="idea" data-action="plan-preset" data-preset="' + k + '">' + esc(PRESETS[k]().name) + '</button>'; }).join('') +
+      '</div>' +
+      '<div class="step-head">Or build your own</div>' +
+      '<div class="field"><label class="field-label" for="pl-name">Name</label><input type="text" id="pl-name" value="' + esc(pb.name) + '" placeholder="e.g. John in 3 weeks" autocomplete="off"></div>' +
+      '<div class="field two"><div><label class="field-label" for="pl-from">From</label><select id="pl-from">' + bookOptions(pb.from) + '</select></div>' +
+      '<div><label class="field-label" for="pl-to">To</label><select id="pl-to">' + bookOptions(pb.to) + '</select></div></div>' +
+      '<div class="field"><span class="field-label">Pace</span><div class="seg" style="margin:6px 0 10px">' +
+      '<button class="' + (pb.mode === 'perday' ? 'on' : '') + '" data-action="pl-mode" data-value="perday">Chapters a day</button>' +
+      '<button class="' + (pb.mode === 'date' ? 'on' : '') + '" data-action="pl-mode" data-value="date">Finish by a date</button></div>' +
+      '<div id="pl-pace">' + paceField() + '</div></div>' +
+      '<p class="plan-summary" id="pl-summary">' + esc(planSummary()) + '</p>' +
+      '<div class="sheet-actions"><button class="btn btn-primary" data-action="create-plan">' + I.check + 'Create and start</button>' +
+      '<button class="btn btn-ghost" data-action="close-sheet">Cancel</button></div>', render);
+  }
+  function paceField() {
+    return pb.mode === 'perday'
+      ? '<input type="number" id="pl-per" inputmode="numeric" min="1" max="30" value="' + pb.per + '" aria-label="Chapters a day">'
+      : '<input type="date" id="pl-end" min="' + dateKey() + '" value="' + pb.end + '" aria-label="Finish by">';
+  }
+  function autoName() {
+    var bk = window.BIBLE.books;
+    var lo = Math.min(pb.from, pb.to), hi = Math.max(pb.from, pb.to);
+    return lo === hi ? bk[lo].name : bk[lo].name + ' to ' + bk[hi].name;
+  }
+  function syncPlanForm() {
+    var f = $('#pl-from'), t = $('#pl-to');
+    if (!f) return;
+    pb.from = +f.value; pb.to = +t.value;
+    if (!pb.named) { pb.name = autoName(); $('#pl-name').value = pb.name; }
+    $('#pl-summary').textContent = planSummary();
   }
 
   function rewardRows() {
@@ -803,7 +1015,7 @@
     render();
     var refl = $('#f-thoughts-' + today);
     if (refl) setTimeout(function () { refl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
-    toast(p.done >= r.plan.days.length ? 'You finished the whole plan!' : 'Nice. Now write what stood out to you.');
+    toast(p.done >= r.plan.days.length ? 'You finished the whole plan!' : state.settings.journalInApp ? 'Nice. Now write what stood out to you.' : 'Nice. Time to grab your journal.');
   }
 
   function undoRead() {
@@ -961,7 +1173,60 @@
       case 'open-entry': openEntry(d.date); break;
       case 'close-sheet': closeSheet(); break;
       case 'theme': state.settings.theme = d.value; saveNow(); applyTheme(); render(); break;
-      case 'set-plan': state.plan.id = d.plan; saveNow(); render(); toast(window.PLANS[d.plan].name + ' selected'); break;
+      case 'set-plan': state.plan.id = d.plan; saveNow(); render(); toast(getPlan(d.plan).name + ' selected'); break;
+      case 'new-plan': openPlanBuilder(null); break;
+      case 'plan-preset': {
+        pb = PRESETS[d.preset](); pb.named = true;
+        $('#pl-name').value = pb.name; $('#pl-from').value = pb.from; $('#pl-to').value = pb.to;
+        $all('[data-action="pl-mode"]').forEach(function (b) { b.classList.toggle('on', b.dataset.value === pb.mode); });
+        $('#pl-pace').innerHTML = paceField();
+        $('#pl-summary').textContent = planSummary();
+        break;
+      }
+      case 'pl-mode':
+        pb.mode = d.value;
+        $all('[data-action="pl-mode"]').forEach(function (b) { b.classList.toggle('on', b.dataset.value === pb.mode); });
+        $('#pl-pace').innerHTML = paceField();
+        $('#pl-summary').textContent = planSummary();
+        break;
+      case 'create-plan': {
+        syncPlanForm();
+        pb.name = $('#pl-name').value.trim() || autoName();
+        if (pb.mode === 'date' && (!pb.end || pb.end < dateKey())) { toast('Pick a finish date from today onward'); break; }
+        var np = createPlan(pb);
+        closeSheet(true); tab = 'today'; render(); window.scrollTo(0, 0);
+        toast(np.name + ' started');
+        break;
+      }
+      case 'del-plan': {
+        var dp = getPlan(d.id);
+        if (dp && window.confirm('Delete \u201c' + dp.name + '\u201d? Readings you\u2019ve done still count.')) {
+          state.customPlans = state.customPlans.filter(function (x) { return x.id !== d.id; });
+          if (state.plan.id === d.id) state.plan.id = 'nt';
+          saveNow(); render();
+        }
+        break;
+      }
+      case 'journal-mode': state.settings.journalInApp = d.value === 'app'; saveNow(); render(); break;
+      case 'toggle-paper': {
+        var pe = getEntry(dateKey(), true);
+        pe.paper = !pe.paper; pe.updated = Date.now(); saveNow();
+        el.classList.toggle('on', pe.paper);
+        if (pe.paper) toast('Nice. God sees the time you give Him.');
+        break;
+      }
+      case 'toggle-habit': {
+        var hk = dateKey();
+        state.habitLog[hk] = state.habitLog[hk] || {};
+        if (state.habitLog[hk][d.id]) delete state.habitLog[hk][d.id]; else state.habitLog[hk][d.id] = true;
+        saveNow();
+        var hc = $('#habits'); if (hc) hc.outerHTML = habitsCard();
+        break;
+      }
+      case 'open-habits': openHabits(); break;
+      case 'idea-habit': addHabit(d.name); break;
+      case 'add-habit': { var hn = $('#habit-new'); addHabit(hn.value); break; }
+      case 'del-habit': state.habits = state.habits.filter(function (x) { return x.id !== d.id; }); saveNow(); refreshHabitsSheet(); break;
       case 'save-daily-verse': {
         var dv = dailyVerse();
         if (state.verses.some(function (x) { return x.ref === dv[1]; })) { toast('Already in your verses'); break; }
@@ -997,6 +1262,12 @@
       saveSoon(t.dataset.date);
     }
     if (t.dataset && t.dataset.slip && slipDraft) { slipDraft[t.dataset.slip] = t.value; updateSlipGate(); }
+    if (pb && (t.id === 'pl-per' || t.id === 'pl-end' || t.id === 'pl-name')) {
+      if (t.id === 'pl-per') pb.per = Math.max(1, Math.min(30, parseInt(t.value, 10) || 1));
+      if (t.id === 'pl-end') pb.end = t.value;
+      if (t.id === 'pl-name') { pb.name = t.value; pb.named = !!t.value.trim(); }
+      $('#pl-summary').textContent = planSummary();
+    }
     if (t.id === 'verse-search') { verseQuery = t.value; $('#verse-list').innerHTML = verseItems(); }
     if (t.tagName === 'TEXTAREA') autoGrow(t);
   });
@@ -1004,6 +1275,7 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.qinput) { ev.preventDefault(); addQuestion(ev.target.dataset.qinput); }
     if (ev.key === 'Enter' && ev.target.id === 'rw-title') { ev.preventDefault(); addReward(); }
+    if (ev.key === 'Enter' && ev.target.id === 'habit-new') { ev.preventDefault(); addHabit(ev.target.value); }
     if (ev.key === 'Escape' && sheetIsOpen()) closeSheet();
   });
 
@@ -1017,6 +1289,8 @@
         toast('Streak start updated');
       }
     }
+    if (t.id === 'pl-from' || t.id === 'pl-to') syncPlanForm();
+    if (t.id === 'pl-end' && pb) { pb.end = t.value; $('#pl-summary').textContent = planSummary(); }
     if (t.id === 'import-file' && t.files && t.files[0]) { importData(t.files[0]); t.value = ''; }
   });
 
@@ -1041,9 +1315,19 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
   window.addEventListener('pagehide', saveNow);
 
+  /* ---------- One-time updates ---------- */
+  var startToast = '';
+  if (state.onboarded && !state.flags.luke2026 && dateKey() <= '2026-12-24') {
+    var lp = createPlan(PRESETS.luke());
+    state.flags.luke2026 = true;
+    saveNow();
+    startToast = lp.name + ' is now your reading plan';
+  }
+
   /* ---------- Start ---------- */
   applyTheme();
   render();
+  if (startToast) setTimeout(function () { toast(startToast); }, 600);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});

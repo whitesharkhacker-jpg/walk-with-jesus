@@ -368,7 +368,7 @@ button.link { display: inline-flex; align-items: center; gap: 5px; }
 body { background: transparent; }
 
 /* iPhone draws its own inner shadow and rounded style on fields; turn that off everywhere. */
-textarea, input[type="text"], input[type="search"], input[type="number"],
+textarea, select, input[type="text"], input[type="search"], input[type="number"],
 input[type="date"], input[type="datetime-local"] {
   -webkit-appearance: none; appearance: none;
   display: block; max-width: 100%; min-width: 0;
@@ -408,3 +408,47 @@ input::-webkit-datetime-edit { padding: 0; }
 .nm-main { display: block; }
 .nm-main svg { display: inline-block; vertical-align: -3px; margin: 0 5px 0 0; }
 .nm-main > span { display: inline; }
+
+/* ---------- v1.4: plans, paper journal, habits ---------- */
+select {
+  padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7a29a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 16px;
+}
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-summary { font-size: 14px; color: var(--muted); background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; margin: 4px 0 0; }
+.plan-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.plan-row .plan-option { flex: 1; min-width: 0; margin-bottom: 0; }
+
+/* Ticked checkbox rows (paper journal, "I've read these") */
+.check-row.on .radio { background: var(--accent); }
+.check-row.on .radio::after { inset: 4px; background: var(--on-accent); border-radius: 50%; }
+
+/* Tap-to-add idea chips */
+.idea-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.idea {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 600;
+  transition: transform .12s var(--ease), background .2s;
+}
+.idea:active { transform: scale(.96); }
+.idea svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.idea.on { background: var(--accent-soft); color: var(--accent); }
+.sheet .idea { background: var(--surface-2); }
+
+/* Habits */
+.habit { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 2px; border-bottom: 1px solid var(--line); transition: opacity .2s; }
+.habit:last-of-type { border-bottom: 0; }
+.habit:active .check { transform: scale(.9); }
+.habit .check { transition: background .2s, border-color .2s, transform .12s var(--ease); }
+.habit.done .check { background: var(--accent); border-color: var(--accent); }
+.habit.done .check svg { opacity: 1; }
+.habit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.habit-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.habit.done .habit-name { color: var(--muted); }
+.habit-streak { font-size: 12px; color: var(--subtle); }
+.week { display: flex; gap: 4px; flex: none; }
+.week i { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); }
+.week i.on { background: var(--accent); }
+.week i.today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--subtle); }
+.habit-foot { display: flex; justify-content: flex-end; padding-top: 8px; }

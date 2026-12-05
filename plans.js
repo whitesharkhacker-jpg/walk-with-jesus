@@ -25,43 +25,65 @@
   // Every chapter of the Bible in order: { book, ch, code, nt }
   var ALL = [];
   BOOKS.forEach(function (b, i) {
-    for (var c = 1; c <= b[1]; c++) ALL.push({ book: b[0], ch: c, code: b[2], nt: i >= 39 });
+    for (var c = 1; c <= b[1]; c++) ALL.push({ book: b[0], ch: c, code: b[2], nt: i >= 39, bi: i });
   });
 
   function bookName(book, single) {
     return book === 'Psalms' && single ? 'Psalm' : book;
   }
 
-  function link(ch) {
-    return 'https://www.bible.com/bible/1/' + ch.code + '.' + ch.ch + '.KJV';
+  // Links open the chapter on bible.com, which iPhone hands to the YouVersion Bible app if it's installed.
+  // 111 = NIV. (Other versions: 1 KJV, 59 ESV, 116 NLT, 114 NKJV, 1713 CSB.)
+  var VERSION_ID = 111, VERSION_ABBR = 'NIV';
+  function url(day) {
+    return 'https://www.bible.com/bible/' + VERSION_ID + '/' + day.code + '.' + day.ch + '.' + VERSION_ABBR;
   }
+
+  function bookChapters(name) { return BOOKS.find(function (x) { return x[0] === name; })[1]; }
 
   // Turn a run of chapters into a label like "Genesis 1–3" or "Genesis 50 – Exodus 2"
   function rangeLabel(chs) {
     var a = chs[0], b = chs[chs.length - 1];
     if (chs.length === 1) return bookName(a.book, true) + ' ' + a.ch;
     if (a.book === b.book) return a.book + ' ' + a.ch + '–' + b.ch;
-    return bookName(a.book, a.ch === BOOKS.find(function (x) { return x[0] === a.book; })[1]) + ' ' + a.ch +
+    return bookName(a.book, a.ch === bookChapters(a.book)) + ' ' + a.ch +
       ' – ' + bookName(b.book, b.ch === 1) + ' ' + b.ch;
   }
 
-  var nt = ALL.filter(function (c) { return c.nt; }).map(function (c) {
-    return { label: rangeLabel([c]), url: link(c) };
-  });
+  // A day of reading = a label plus the first chapter, used for the "Open in Bible app" link
+  function day(chs, label) { return { label: label || rangeLabel(chs), code: chs[0].code, ch: chs[0].ch }; }
+
+  // Spread chapters evenly over n days (some days get one more chapter than others)
+  function spread(chs, n) {
+    n = Math.max(1, Math.min(n, chs.length));
+    var out = [];
+    for (var d = 0; d < n; d++) {
+      var a = Math.floor(d * chs.length / n), b = Math.floor((d + 1) * chs.length / n);
+      out.push(day(chs.slice(a, b)));
+    }
+    return out;
+  }
+  // A fixed number of chapters every day
+  function perDay(chs, k) { return spread(chs, Math.ceil(chs.length / Math.max(1, k))); }
+
+  // Chapters from one book to another (by index in BOOKS), inclusive
+  function between(fromIdx, toIdx) {
+    var lo = Math.min(fromIdx, toIdx), hi = Math.max(fromIdx, toIdx);
+    return ALL.filter(function (c) { return c.bi >= lo && c.bi <= hi; });
+  }
+
+  var nt = ALL.filter(function (c) { return c.nt; }).map(function (c) { return day([c]); });
 
   var psalms = ALL.filter(function (c) { return c.book === 'Psalms'; });
   var proverbs = ALL.filter(function (c) { return c.book === 'Proverbs'; });
-  var pp = psalms.map(function (ps, i) {
-    var pr = proverbs[i % 31];
-    return { label: 'Psalm ' + ps.ch + ' & Proverbs ' + pr.ch, url: link(ps) };
-  });
+  var pp = psalms.map(function (ps, i) { return day([ps], 'Psalm ' + ps.ch + ' & Proverbs ' + proverbs[i % 31].ch); });
 
-  var year = [];
-  for (var d = 0; d < 365; d++) {
-    var s = Math.floor(d * ALL.length / 365), e = Math.floor((d + 1) * ALL.length / 365);
-    var chunk = ALL.slice(s, e);
-    year.push({ label: rangeLabel(chunk), url: link(chunk[0]) });
-  }
+  var year = spread(ALL, 365);
+
+  window.BIBLE = {
+    books: BOOKS.map(function (b) { return { name: b[0], chapters: b[1] }; }),
+    between: between, spread: spread, perDay: perDay, url: url, version: VERSION_ABBR
+  };
 
   window.PLANS = {
     nt: { id: 'nt', name: 'New Testament', blurb: 'One chapter a day, starting with the Gospels. 260 days.', days: nt },
