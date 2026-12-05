@@ -174,7 +174,7 @@ svg { display: block; }
 .field:last-child { margin-bottom: 0; }
 .field-label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
 .field-hint { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
-textarea, input[type="text"], input[type="search"], input[type="number"], input[type="date"], input[type="datetime-local"], select {
+textarea, input[type="text"], input[type="url"], input[type="search"], input[type="number"], input[type="date"], input[type="datetime-local"], select {
   width: 100%; background: var(--surface-2); border: 1px solid transparent; border-radius: var(--radius-sm);
   padding: 12px 14px; font-size: 16px; line-height: 1.45; outline: none; transition: border-color .2s, background .2s;
 }
@@ -368,7 +368,7 @@ button.link { display: inline-flex; align-items: center; gap: 5px; }
 body { background: transparent; }
 
 /* iPhone draws its own inner shadow and rounded style on fields; turn that off everywhere. */
-textarea, select, input[type="text"], input[type="search"], input[type="number"],
+textarea, select, input[type="text"], input[type="url"], input[type="search"], input[type="number"],
 input[type="date"], input[type="datetime-local"] {
   -webkit-appearance: none; appearance: none;
   display: block; max-width: 100%; min-width: 0;
@@ -452,3 +452,21 @@ select {
 .week i.on { background: var(--accent); }
 .week i.today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--subtle); }
 .habit-foot { display: flex; justify-content: flex-end; padding-top: 8px; }
+
+/* ---------- v1.5: worship music button ---------- */
+.worship {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-decoration: none; color: var(--text);
+  transition: transform .12s var(--ease);
+}
+.worship:active { transform: scale(.98); }
+.worship-icon {
+  flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-2));
+}
+.worship-icon svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.worship .row-main { display: flex; flex-direction: column; }
+.worship-play {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent);
+  display: grid; place-items: center; box-shadow: 0 6px 18px var(--glow);
+}
+.worship-play svg { width: 18px; height: 18px; fill: var(--on-accent); margin-left: 2px; }

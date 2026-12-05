@@ -7,7 +7,7 @@
 
   var KEY = 'dailywalk.v1';
   var HOUR = 3600000, DAY = 86400000;
-  var VERSION = '1.4';
+  var VERSION = '1.5';
 
   /* ---------- Icons ---------- */
   var I = {
@@ -20,6 +20,8 @@
     book: '<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
     help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg>',
+    music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
     gift: '<svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11"/><path d="M12 9S10.5 4 8 4.5 7 9 12 9zM12 9s1.5-5 4-4.5S17 9 12 9z"/></svg>'
   };
 
@@ -400,6 +402,24 @@
       '<button class="link" data-action="save-daily-verse">' + I.bookmark + 'Save</button></div></section>';
   }
 
+  /* ---------- Worship music ---------- */
+  var WORSHIP_DEFAULT = 'https://open.spotify.com/search/worship';
+  function worshipUrl() { return state.settings.worshipUrl || WORSHIP_DEFAULT; }
+  function musicService(u) {
+    if (/spotify\.com|^spotify:/i.test(u)) return 'Spotify';
+    if (/music\.apple\.com/i.test(u)) return 'Apple Music';
+    if (/youtube\.com|youtu\.be/i.test(u)) return 'YouTube';
+    return 'your music app';
+  }
+  function worshipCard() {
+    var u = worshipUrl();
+    var sub = state.settings.worshipUrl ? 'Your playlist on ' + musicService(u) : 'Search worship on Spotify';
+    return '<a class="card worship" href="' + esc(u) + '" target="_blank" rel="noopener">' +
+      '<span class="worship-icon">' + I.music + '</span>' +
+      '<span class="row-main"><span class="row-title">Worship music</span><span class="row-sub">' + esc(sub) + '</span></span>' +
+      '<span class="worship-play" aria-hidden="true">' + I.play + '</span></a>';
+  }
+
   function readingCard() {
     var r = todaysReading();
     if (r.finished) {
@@ -557,7 +577,7 @@
   function todayView() {
     return '<header class="header"><div><div class="eyebrow">' + fmt(dateKey(), { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
       '<h1 class="title">' + greeting() + '</h1></div></header>' +
-      streakCard() + verseCard() + readingCard() + reflectionCard() + habitsCard() + reviewCard();
+      streakCard() + worshipCard() + verseCard() + readingCard() + reflectionCard() + habitsCard() + reviewCard();
   }
 
   /* ---------- Journal ---------- */
@@ -764,6 +784,11 @@
       '<section class="card">' + plans +
       '<button class="btn btn-ghost btn-block" data-action="new-plan" style="margin-top:12px">' + I.plus + 'Create your own plan</button>' +
       '<p class="row-sub" style="margin:12px 2px 0">Switching plans keeps your place in each one. \u201cOpen in Bible app\u201d opens the ' + window.BIBLE.version + '.</p></section>' +
+
+      '<div class="group-title">Worship music</div>' +
+      '<section class="card"><div class="field"><label class="field-label" for="worship-url">Playlist link</label>' +
+      '<span class="field-hint">In Spotify, open a playlist, tap ⋯, then Share → Copy link, and paste it here. Apple Music and YouTube links work too. Leave it empty to search Spotify for worship.</span>' +
+      '<input type="url" id="worship-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://open.spotify.com/playlist/…" value="' + esc(state.settings.worshipUrl || '') + '"></div></section>' +
 
       '<div class="group-title">Journal</div>' +
       '<div class="seg">' +
@@ -1288,6 +1313,11 @@
         saveNow();
         toast('Streak start updated');
       }
+    }
+    if (t.id === 'worship-url') {
+      var wu = t.value.trim();
+      if (wu && !/^(https:\/\/|spotify:)/i.test(wu)) { toast('Paste a link that starts with https://'); t.value = state.settings.worshipUrl || ''; }
+      else { state.settings.worshipUrl = wu; saveNow(); toast(wu ? 'Playlist saved' : 'Back to Spotify worship search'); }
     }
     if (t.id === 'pl-from' || t.id === 'pl-to') syncPlanForm();
     if (t.id === 'pl-end' && pb) { pb.end = t.value; $('#pl-summary').textContent = planSummary(); }
